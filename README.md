@@ -10,6 +10,8 @@ magenta `#FF2E88`, bilingual **Indonesia / English**.
 - Routing: `HashRouter` (deep link `#/job/:id` aman di-refresh)
 - Font self-host: Space Grotesk, Inter, JetBrains Mono
 
+**Demo live:** https://alsaputra.github.io/omniclip-studio/
+
 ## Menjalankan lokal
 
 ```bash
