@@ -1,72 +1,331 @@
 # OmniClip Studio
 
-Frontend panel kontrol untuk pipeline **OpenSource Clipping** (backend FastAPI tetap
-dipakai apa adanya). Tema hitam + cyberpunk modern, aksen mint-cyan `#00F0B5` dan
-magenta `#FF2E88`, bilingual **Indonesia / English**.
+Panel kontrol web untuk pipeline **OpenSource Clipping** — ubah video panjang
+(YouTube, TikTok, Instagram, Google Drive) jadi klip pendek vertikal dengan
+subtitle, hook, dan B-roll otomatis.
 
-- Build: Vite 6 + React 19 + TypeScript
-- Styling: Tailwind CSS v4 + CSS variables (`src/styles/tokens.css`)
-- Data: TanStack Query + SSE (`/api/jobs/{id}/status`) dengan fallback polling
-- Routing: `HashRouter` (deep link `#/job/:id` aman di-refresh)
-- Font self-host: Space Grotesk, Inter, JetBrains Mono
+Tema hitam + cyberpunk, aksen mint-cyan `#00F0B5` dan magenta `#FF2E88`,
+antarmuka **bilingual Indonesia / English** yang bisa diganti tanpa reload.
 
 **Demo live:** https://alsaputra.github.io/omniclip-studio/
 
-## Menjalankan lokal
+> UI ini hanya lapisan tampilan. Semua pemrosesan video terjadi di backend
+> FastAPI milik [NaufalRizqullah/opensource-clipping](https://github.com/NaufalRizqullah/opensource-clipping),
+> yang tidak diubah selain satu baris CORS.
+
+---
+
+## Daftar isi
+
+1. [Gambaran cara kerja](#1-gambaran-cara-kerja)
+2. [Panduan pemakaian](#2-panduan-pemakaian)
+   - [Menghubungkan backend](#21-menghubungkan-backend)
+   - [Membuat job kliping](#22-membuat-job-kliping)
+   - [Memantau job](#23-memantau-job)
+   - [Mengunduh hasil](#24-mengunduh-hasil)
+   - [Pengaturan](#25-pengaturan)
+   - [Mengganti bahasa](#26-mengganti-bahasa)
+3. [Menyiapkan backend](#3-menyiapkan-backend)
+4. [Menjalankan UI secara lokal](#4-menjalankan-ui-secara-lokal)
+5. [Deploy ke GitHub Pages](#5-deploy-ke-github-pages)
+6. [Pemecahan masalah](#6-pemecahan-masalah)
+7. [Struktur proyek](#7-struktur-proyek)
+8. [Kredit & lisensi](#8-kredit--lisensi)
+
+---
+
+## 1. Gambaran cara kerja
+
+```
+┌────────────────────┐        HTTPS         ┌──────────────────────────┐
+│  OmniClip Studio   │ ───────────────────▶ │  Tunnel (ngrok /         │
+│  (GitHub Pages)    │ ◀─────────────────── │  cloudflared)            │
+└────────────────────┘   JSON + SSE         └───────────┬──────────────┘
+                                                         │
+                                             ┌───────────▼──────────────┐
+                                             │  FastAPI backend         │
+                                             │  (Colab / Kaggle / VPS)  │
+                                             │  Whisper + FFmpeg + AI   │
+                                             └──────────────────────────┘
+```
+
+- UI adalah **file statis**. Ia tidak menyimpan data apa pun selain URL backend
+  di `localStorage` browser.
+- Backend menjalankan unduhan video, transkripsi Whisper, pemilihan momen oleh
+  AI, dan render FFmpeg.
+- Progres job dikirim balik lewat **SSE** (`/api/jobs/{id}/status`), dengan
+  fallback polling otomatis bila koneksi stream terputus.
+
+---
+
+## 2. Panduan pemakaian
+
+### 2.1 Menghubungkan backend
+
+Buka situs, lalu klik **pill koneksi** di bagian bawah sidebar
+(bertuliskan `Belum terhubung`).
+
+1. Tempel URL tunnel backend, misalnya `https://abcd-1234.ngrok-free.app`.
+2. Klik **Uji & hubungkan**.
+
+Yang terjadi di balik layar:
+
+| Kondisi | Hasil |
+|---|---|
+| `/api/ready` membalas `200` | Tersambung, dialog menutup, muncul toast `Backend terhubung.` |
+| Backend hidup tapi renderer belum siap | Pesan *Backend belum siap* — tunggu notebook selesai memuat model |
+| URL salah / mati | Pesan error, **koneksi lama tetap dipakai** (tidak merusak yang sudah jalan) |
+| Bukan backend Studio | Ditolak sebagai backend tidak dikenal |
+
+URL disimpan di `localStorage`, jadi cukup sekali per browser. Kalau tunnel
+berubah (ngrok gratis memberi URL baru tiap sesi), klik pill lagi dan ganti.
+
+**Penting:** situs live berjalan di HTTPS, jadi backend-nya **wajib** lewat
+tunnel HTTPS. Alamat `http://` biasa akan diblokir browser.
+
+### 2.2 Membuat job kliping
+
+Menu **Job Baru**. Ada dua mode sumber:
+
+**Mode Video URL** (default)
+
+1. Tempel tautan video. Platform terdeteksi otomatis dan muncul sebagai chip:
+
+   | Platform | Contoh |
+   |---|---|
+   | YouTube | `youtube.com/watch?v=…`, `youtu.be/…` |
+   | TikTok | `tiktok.com/@user/video/…` |
+   | Instagram | `instagram.com/reel/…` |
+   | Google Drive | `drive.google.com/file/d/…` |
+
+   Tautan harus diawali `http://` atau `https://`, kalau tidak form menolak.
+
+2. Atur parameter:
+
+   | Field | Pilihan | Catatan |
+   |---|---|---|
+   | Jumlah klip | 1 – 30 | Default 5 |
+   | Rasio | `9:16`, `16:9`, `1:1`, `3:4`, `4:5` | `9:16` untuk Shorts/Reels/TikTok |
+   | Gaya subtitle | Default, Storyteller, Hormozi, Cinematic | |
+   | AI provider | Gemini, NVIDIA NIM, vLLM | Gemini/NVIDIA butuh API key di backend |
+   | Whisper model | tiny → large-v3, distil-large-v3 | Makin besar makin akurat, makin lambat |
+   | Whisper device | Auto, CUDA, CPU | Di GPU Colab/Kaggle pilih CUDA/Auto |
+
+3. Nyalakan fitur yang diinginkan:
+
+   | Fitur | Efek |
+   |---|---|
+   | B-roll | Sisip stok video kontekstual di antara segmen |
+   | Hook intro | Teaser + transisi glitch di awal klip |
+   | Background music | BGM otomatis menyesuaikan mood, audio asli di-duck |
+   | Karaoke subtitles | Caption per kata dengan sorotan |
+   | Hook V2 | Beberapa micro-hook sebelum klip utama |
+   | Silence trim | Potong jeda panjang agar tempo lebih padat |
+   | Use platform subtitles | Pakai caption platform daripada Whisper (lebih cepat) |
+   | No subtitles | Render tanpa caption |
+   | Bypass AI | Pakai ulang JSON analisis tersimpan, lewati analisis ulang |
+
+4. Klik **Mulai job**. Kalau berhasil, kamu langsung diarahkan ke halaman detail
+   job dan toast `Job dibuat.` muncul.
+
+**Mode Pakai ulang job**
+
+Masukkan ID job lama (tombol **Salin ID** ada di halaman detail job). Backend
+memakai ulang video yang sudah terunduh dan hasil analisis AI-nya — jauh lebih
+cepat dan hemat kuota, cocok untuk mencoba rasio atau gaya subtitle berbeda.
+
+Tombol submit **nonaktif** bila backend belum terhubung atau belum siap.
+
+### 2.3 Memantau job
+
+Klik kartu job di Dashboard, atau buka `#/job/<id>` (deep link aman di-refresh).
+
+Halaman detail menampilkan:
+
+- **Badge status** — berdenyut saat job berjalan (`Langsung`).
+- **Progress bar** dengan persentase.
+- **Stepper 6 langkah**: `UNDUH` → `TRANSKRIPSI` → `ANALISIS` → `METADATA` →
+  `RENDER` → `SELESAI`.
+- **Log** — panel yang bisa dibuka/tutup, berisi keluaran backend.
+- **Batalkan job** — job yang sedang jalan bisa dihentikan; muncul toast
+  `Permintaan pembatalan dikirim.` lalu statusnya jadi `Dibatalkan`.
+- **Hapus job** — menghapus job beserta file hasilnya. Job aktif dikonfirmasi
+  dengan peringatan berbeda karena akan dibatalkan dulu.
+
+Status yang mungkin muncul:
+
+| Status | Arti |
+|---|---|
+| Antre | Menunggu giliran worker |
+| Mengunduh | Mengunduh sumber |
+| Transkripsi | Whisper berjalan |
+| Analisis | AI memilih momen |
+| Render | FFmpeg merender klip |
+| Selesai | Selesai, klip siap |
+| Gagal | Gagal — alasan ada di panel log |
+| Dibatalkan | Dihentikan pengguna |
+
+### 2.4 Mengunduh hasil
+
+Di bagian **Klip** setiap kartu berisi:
+
+- Pemutar `<video>` untuk pratinjau langsung,
+- keterangan ranking dan durasi,
+- tombol **Unduh** yang menyimpan file `.mp4` ke perangkat.
+
+Klik kartu untuk memutar. Tombol unduh memakai nama file asli dari backend.
+
+### 2.5 Pengaturan
+
+Menu **Pengaturan**:
+
+| Bagian | Isi |
+|---|---|
+| API keys | Google/Gemini, Pexels, Hugging Face, NVIDIA NIM — status `Terpasang` / `Belum diatur` |
+| Defaults | Jumlah klip, rasio, gaya subtitle, Whisper model/device, AI provider, model vLLM, max token |
+| YouTube cookies | Unggah `cookies.txt` (format Netscape) untuk video berbatas usia/wilayah |
+| Backend | Status koneksi saat ini, tombol putuskan |
+
+Catatan:
+
+- Kolom API key **dikosongkan** berarti nilai lama dipertahankan. Isi hanya bila
+  ingin mengganti.
+- Nilai key tidak pernah ditampilkan kembali oleh backend, hanya statusnya.
+- File cookies diunggah sebagai body biner ke
+  `PUT /api/settings/youtube-cookies`, dan bisa dihapus dari halaman yang sama.
+
+### 2.6 Mengganti bahasa
+
+Klik menu **Bahasa** di sidebar (ikon globe). Pilihan: **Bahasa Indonesia** atau
+**English**. Perubahan langsung tanpa reload, dan pilihan disimpan di
+`localStorage` sehingga tetap dipakai di kunjungan berikutnya. Default: Indonesia.
+
+---
+
+## 3. Menyiapkan backend
+
+UI butuh backend yang hidup. Dua opsi:
+
+### Opsi A — Colab / Kaggle (gratis, GPU)
+
+1. Buka notebook **`notebooks/kaggle-studio-server.ipynb`** dari repo upstream di
+   Colab atau Kaggle. Repo otomatis di-clone oleh notebook — tidak perlu clone
+   manual.
+2. Di **Kaggle → Add-ons → Secrets**, buat `NGROK_AUTHTOKEN` dan attach ke
+   notebook. Di Colab, pakai userdata dengan nama yang sama.
+3. **Tambahkan satu sel** sebelum sel *Start Backend Server* untuk mengizinkan
+   origin UI ini:
+
+   ```python
+   from pathlib import Path
+
+   p = Path("/kaggle/working/opensource-clipping/web/api/app.py")
+   if not p.exists():
+       p = Path("/content/opensource-clipping/web/api/app.py")
+
+   s = p.read_text(encoding="utf-8")
+   if "alsaputra.github.io" not in s:
+       s = s.replace("allow_origins=[", 'allow_origins=[\n        "https://alsaputra.github.io",', 1)
+       p.write_text(s, encoding="utf-8")
+
+   print("CORS OK" if "alsaputra.github.io" in p.read_text(encoding="utf-8") else "PATCH GAGAL")
+   ```
+
+4. Jalankan sel **Start Backend Server** dan tunggu sampai muncul:
+
+   ```
+   BACKEND SERVER READY
+   Public URL: https://xxxx.ngrok-free.app
+   ```
+
+5. Salin URL itu ke dialog koneksi di UI.
+
+### Opsi B — mesin sendiri / VPS
+
+```bash
+git clone https://github.com/NaufalRizqullah/opensource-clipping.git
+cd opensource-clipping
+pip install -r requirements.txt
+uvicorn web.api.app:app --host 0.0.0.0 --port 8000
+```
+
+Lalu tambahkan origin UI ke `allow_origins` di `web/api/app.py`:
+
+```python
+allow_origins=[
+    # ...origin yang sudah ada...
+    "https://alsaputra.github.io",
+],
+```
+
+Untuk diakses dari situs HTTPS, backend tetap perlu tunnel HTTPS
+(`ngrok http 8000` atau `cloudflared tunnel --url http://localhost:8000`).
+
+### Apakah perlu clone repo UI?
+
+Tidak. Situs sudah online. Clone repo ini hanya bila kamu ingin mengubah
+tampilannya (lihat bagian 4).
+
+---
+
+## 4. Menjalankan UI secara lokal
 
 ```bash
 npm install
 npm run dev      # http://localhost:5173/omniclip-studio/
-npm run build    # hasil di dist/
-npm run preview
 ```
 
-Backend lokal:
+Backend lokal di `http://127.0.0.1:8000` sudah diizinkan CORS oleh upstream,
+jadi saat mengembangkan UI tidak perlu mengubah backend sama sekali.
+
+Build produksi:
 
 ```bash
-uvicorn web.api.app:app --port 8000
+npm run build    # hasil di dist/
+npm run preview  # cek hasil build
 ```
 
-Lalu buka UI, klik pill koneksi di sidebar, dan tempel `http://127.0.0.1:8000`.
+Perintah lain:
 
-## Konfigurasi backend
+```bash
+npm run typecheck   # tsc tanpa emit
+```
 
-1. **CORS** — tambahkan origin UI ke `allow_origins` di `web/api/app.py`:
+---
 
-   ```python
-   allow_origins = [
-       # ...origin yang sudah ada...
-       "https://<username>.github.io",
-   ]
-   ```
-
-   Tanpa ini browser memblokir semua request dari GitHub Pages.
-
-2. **HTTPS wajib** — GitHub Pages berjalan di HTTPS, jadi backend harus lewat
-   tunnel HTTPS (ngrok / cloudflared). Contoh: `ngrok http 8000`.
-
-3. Semua request mengirim header `ngrok-skip-browser-warning: true`.
-
-4. URL backend disimpan di `localStorage` browser (`omniclip.backend_url`),
-   bukan di bundle. Ganti kapan pun tunnel berubah.
-
-## Deploy ke GitHub Pages
+## 5. Deploy ke GitHub Pages
 
 1. Repo harus **public** (Pages gratis).
 2. Settings → Pages → Source: **GitHub Actions**.
-3. Push ke `main`; workflow `.github/workflows/pages.yml` akan build & deploy `dist/`.
-4. Base path:
+3. Push ke `main`. Workflow `.github/workflows/pages.yml` akan `npm ci` →
+   `npm run build` → deploy `dist/`.
+4. Base path (`vite.config.ts`):
    - Repo `username.github.io` → set repository variable `OMNI_BASE` = `/`
-   - Repo lain (mis. `omniclip-studio`) → default `/omniclip-studio/`, tidak perlu diubah
+   - Repo lain (mis. `omniclip-studio`) → default `/omniclip-studio/`, biarkan
+   - Bisa juga override lokal: `OMNI_BASE=/ npm run build`
 
 `public/.nojekyll` ikut ter-build agar folder `assets/` tidak diabaikan Jekyll.
 
-## Pratinjau
+---
 
-Folder `preview/` berisi tangkapan layar hasil build (desktop + mobile, ID & EN)
-untuk rujukan visual tanpa harus menjalankan dev server.
+## 6. Pemecahan masalah
 
-## Struktur
+| Gejala | Penyebab & solusi |
+|---|---|
+| `Tidak bisa menghubungi backend` | URL tunnel salah/mati, atau origin UI belum ada di `allow_origins`. Cek konsol browser: `blocked by CORS policy` berarti CORS belum ditambahkan |
+| `Backend belum siap` | FastAPI hidup tapi model/FFmpeg belum selesai dimuat. Tunggu 1–3 menit, lalu klik pill dan uji ulang |
+| Terhubung lalu putus | Tunnel ngrok gratis mengganti URL per sesi. Buka pill, tempel URL baru |
+| Job `Failed` saat unduh | Video berbatas usia/wilayah. Unggah `cookies.txt` di Pengaturan |
+| Job `Failed` saat render | VRAM/disk penuh di runtime. Turunkan Whisper model, atau hapus job lama |
+| Halaman putih setelah refresh | Pastikan memakai URL hash (`#/job/...`), bukan path biasa — routing memakai `HashRouter` |
+| Deep link 404 di GitHub Pages | Pastikan `.nojekyll` ter-deploy (sudah ada di `public/`) |
+
+URL tunnel bersifat publik: siapa pun yang tahu alamatnya bisa mengakses backend.
+Hentikan sel notebook untuk menutup akses.
+
+---
+
+## 7. Struktur proyek
 
 ```
 src/
@@ -74,15 +333,40 @@ src/
   styles/globals.css     layer base + komponen (panel, btn, badge, dll.)
   lib/api.ts             satu-satunya jembatan ke backend
   lib/connection.tsx     status koneksi + probe /health & /ready
+  lib/errors.ts          pemetaan kode error ke pesan i18n
   lib/i18n.tsx           dictionary id/en, persist localStorage
   lib/query.ts           QueryClient
   hooks/useJobStream.ts  SSE + fallback polling
   components/            AppShell, ConnectDialog, ClipCard, Toggle, …
   pages/                 Dashboard, NewJob, JobDetail, Settings
+preview/                 tangkapan layar hasil build (desktop + mobile)
+.github/workflows/       build & deploy GitHub Pages
 ```
 
-## Kredit & lisensi
+**Tumpukan:** Vite 6 · React 19 · TypeScript · Tailwind CSS v4 · TanStack Query ·
+Motion · lucide-react · react-router-dom (HashRouter). Font self-host:
+Space Grotesk, Inter, JetBrains Mono.
+
+**Aksesibilitas:** kontras teks ≥ 4.5:1, target sentuh ≥ 44px, skip-link,
+fokus pindah ke konten saat ganti rute, fokus kembali setelah dialog ditutup,
+`prefers-reduced-motion` mematikan scanline dan animasi.
+
+## 8. Kredit & lisensi
 
 Pipeline asli: [NaufalRizqullah/opensource-clipping](https://github.com/NaufalRizqullah/opensource-clipping)
 (MIT). UI OmniClip ditulis ulang dari nol; notice MIT upstream tetap berlaku untuk
 bagian pipeline yang dipakai ulang. Lisensi UI ada di [LICENSE](./LICENSE).
+
+### Pratinjau
+
+| Dashboard | Job baru |
+|---|---|
+| ![Dashboard](preview/desktop-dashboard.png) | ![Job baru](preview/desktop-new-job.png) |
+
+| Job detail | Pengaturan |
+|---|---|
+| ![Job detail](preview/desktop-job-done.png) | ![Pengaturan](preview/desktop-settings.png) |
+
+| Mobile | Dialog koneksi |
+|---|---|
+| ![Mobile](preview/mobile-dashboard.png) | ![Koneksi](preview/desktop-connect-dialog.png) |
