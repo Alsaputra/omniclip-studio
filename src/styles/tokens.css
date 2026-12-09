@@ -1,0 +1,66 @@
+/* ============================================================
+   OmniClip — design tokens
+   Satu-satunya sumber warna, spacing, radius, tipografi.
+   ============================================================ */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg: #050506;
+  --surface: #0b0d10;
+  --card: #0f1216;
+  --card-hover: #131820;
+  --border: #1e232b;
+  --border-strong: #2c333e;
+
+  /* Text */
+  --text: #e6e9ef;
+  --text-dim: #b3bac7;
+  --muted: #8a93a5;
+
+  /* Accents */
+  --accent: #00f0b5;
+  --accent-soft: rgba(0, 240, 181, 0.14);
+  --accent-line: rgba(0, 240, 181, 0.36);
+  --accent-2: #ff2e88;
+  --accent-2-soft: rgba(255, 46, 136, 0.14);
+  --warn: #ffb020;
+  --warn-soft: rgba(255, 176, 32, 0.14);
+  --success: #00f0b5;
+  --destructive: #ef4444;
+  --destructive-soft: rgba(239, 68, 68, 0.14);
+  --info: #38bdf8;
+  --info-soft: rgba(56, 189, 248, 0.14);
+
+  /* Typography */
+  --font-heading: "Space Grotesk Variable", "Space Grotesk", system-ui, sans-serif;
+  --font-body: "Inter Variable", "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+
+  /* Scale */
+  --radius-sm: 4px;
+  --radius: 8px;
+  --radius-lg: 12px;
+
+  /* Chamfer polygon for cyberpunk cards/buttons */
+  --chamfer: polygon(
+    10px 0,
+    100% 0,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    0 100%,
+    0 10px
+  );
+  --chamfer-sm: polygon(
+    6px 0,
+    100% 0,
+    100% calc(100% - 6px),
+    calc(100% - 6px) 100%,
+    0 100%,
+    0 6px
+  );
+
+  --shadow-glow: 0 0 0 1px var(--accent-line), 0 0 24px -6px rgba(0, 240, 181, 0.5);
+  --shadow-panel: 0 24px 60px -28px rgba(0, 0, 0, 0.85);
+}
