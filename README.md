@@ -206,39 +206,48 @@ Klik menu **Bahasa** di sidebar (ikon globe). Pilihan: **Bahasa Indonesia** atau
 
 UI butuh backend yang hidup. Dua opsi:
 
-### Opsi A — Colab / Kaggle (gratis, GPU)
+### Opsi A — Kaggle / Colab (gratis, GPU)
 
-1. Buka notebook **`notebooks/kaggle-studio-server.ipynb`** dari repo upstream di
-   Colab atau Kaggle. Repo otomatis di-clone oleh notebook — tidak perlu clone
-   manual.
-2. Di **Kaggle → Add-ons → Secrets**, buat `NGROK_AUTHTOKEN` dan attach ke
-   notebook. Di Colab, pakai userdata dengan nama yang sama.
-3. **Tambahkan satu sel** sebelum sel *Start Backend Server* untuk mengizinkan
-   origin UI ini:
+Notebook siap pakai ada di repo ini: **`notebooks/studio-backend.ipynb`**.
+Notebook itu meng-clone backend upstream, memasang dependency, menambah origin
+UI ini ke CORS (sel **2b**), lalu membuka tunnel. Tidak ada langkah edit manual.
 
-   ```python
-   from pathlib import Path
+**Kaggle (disarankan)**
 
-   p = Path("/kaggle/working/opensource-clipping/web/api/app.py")
-   if not p.exists():
-       p = Path("/content/opensource-clipping/web/api/app.py")
-
-   s = p.read_text(encoding="utf-8")
-   if "alsaputra.github.io" not in s:
-       s = s.replace("allow_origins=[", 'allow_origins=[\n        "https://alsaputra.github.io",', 1)
-       p.write_text(s, encoding="utf-8")
-
-   print("CORS OK" if "alsaputra.github.io" in p.read_text(encoding="utf-8") else "PATCH GAGAL")
-   ```
-
-4. Jalankan sel **Start Backend Server** dan tunggu sampai muncul:
+1. Unduh `notebooks/studio-backend.ipynb`, lalu di Kaggle pilih
+   *File → Import Notebook*.
+2. *Add-ons → Secrets*: buat `NGROK_AUTHTOKEN` (wajib) dan salah satu
+   `GOOGLE_API_KEY` / `NVIDIA_API_KEY` untuk AI. Klik **Attach** ke notebook.
+3. Di panel *Session options*: **Accelerator = GPU T4 ×2**, **Internet = On**.
+4. **Run all**. Pemasangan dependency pertama kali butuh ±5–10 menit.
+5. Tunggu sampai sel terakhir mencetak:
 
    ```
    BACKEND SERVER READY
    Public URL: https://xxxx.ngrok-free.app
    ```
 
-5. Salin URL itu ke dialog koneksi di UI.
+6. Salin URL itu ke dialog Connect di UI (tanpa garis miring di akhir).
+
+**Colab**
+
+1. Buka lewat GitHub:
+   <https://colab.research.google.com/github/Alsaputra/omniclip-studio/blob/main/notebooks/studio-backend.ipynb>
+   (atau *File → Upload notebook*).
+2. Ikon 🔑 di sidebar kiri → tambahkan `NGROK_AUTHTOKEN` (+ key AI) dan izinkan
+   akses untuk notebook ini.
+3. *Runtime → Change runtime type → T4 GPU*, lalu **Run all**.
+
+**Catatan**
+
+- Biarkan sel **Start Backend Server** tetap berjalan. Menutup tab, menghentikan
+  sel, atau runtime yang berakhir akan mematikan backend dan tunnel.
+- ngrok gratis memberi URL baru setiap sesi. Setelah restart, tempel URL baru.
+- `START_LOCAL_VLLM = False` secara default — Gemini/NVIDIA cukup. Ubah ke
+  `True` hanya bila ingin menjalankan Gemma lokal (butuh GPU dan waktu setup
+  tambahan).
+- Sel 2b idempoten: aman dijalankan berulang, dan perlu dijalankan lagi bila
+  repo di-clone ulang dari nol.
 
 ### Opsi B — mesin sendiri / VPS
 
@@ -312,9 +321,14 @@ npm run typecheck   # tsc tanpa emit
 
 | Gejala | Penyebab & solusi |
 |---|---|
-| `Tidak bisa menghubungi backend` | URL tunnel salah/mati, atau origin UI belum ada di `allow_origins`. Cek konsol browser: `blocked by CORS policy` berarti CORS belum ditambahkan |
+| `Tidak bisa menghubungi backend` | URL tunnel salah/mati, atau origin UI belum ada di `allow_origins`. Cek konsol browser: `blocked by CORS policy` berarti sel **2b** belum dijalankan |
 | `Backend belum siap` | FastAPI hidup tapi model/FFmpeg belum selesai dimuat. Tunggu 1–3 menit, lalu klik pill dan uji ulang |
 | Terhubung lalu putus | Tunnel ngrok gratis mengganti URL per sesi. Buka pill, tempel URL baru |
+| Kaggle: `NGROK_AUTHTOKEN is not available` | Secret ada di akun tapi belum di-*attach* ke notebook, atau nama tidak persis. Perbaiki lalu jalankan ulang sel **2**, bukan hanya sel server |
+| Kaggle: `allow_origins=[ not found` | Upstream mengubah blok CORS. Buka `web/api/app.py`, cari `add_middleware(`, tambahkan origin UI manual, lalu jalankan ulang sel server |
+| Kaggle: `Timed out waiting for FastAPI renderer readiness` | Import renderer gagal (biasanya dependency/VRAM). Lihat output sel **1c**, kurangi profil Torch ke `cpu` bila sesi CPU |
+| Kaggle: sel server selamanya berjalan | Normal — sel itu adalah server. Hentikan sel atau pakai **Stop Server** di Pengaturan Studio |
+| Sesi Kaggle mati saat ditinggal | Batas runtime Kaggle (9–12 jam untuk GPU, idle ±20–60 menit). Buka lagi dan `Run all` |
 | Job `Failed` saat unduh | Video berbatas usia/wilayah. Unggah `cookies.txt` di Pengaturan |
 | Job `Failed` saat render | VRAM/disk penuh di runtime. Turunkan Whisper model, atau hapus job lama |
 | Halaman putih setelah refresh | Pastikan memakai URL hash (`#/job/...`), bukan path biasa — routing memakai `HashRouter` |
@@ -340,6 +354,7 @@ src/
   components/            AppShell, ConnectDialog, ClipCard, Toggle, …
   pages/                 Dashboard, NewJob, JobDetail, Settings
 preview/                 tangkapan layar hasil build (desktop + mobile)
+notebooks/               notebook backend Kaggle/Colab (sudah termasuk sel CORS)
 .github/workflows/       build & deploy GitHub Pages
 ```
 
