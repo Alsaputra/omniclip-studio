@@ -214,8 +214,9 @@ UI ini ke CORS (sel **2b**), lalu membuka tunnel. Tidak ada langkah edit manual.
 
 **Kaggle (disarankan)**
 
-1. Unduh `notebooks/studio-backend.ipynb`, lalu di Kaggle pilih
-   *File → Import Notebook*.
+1. Unduh notebook-nya:
+   <https://raw.githubusercontent.com/Alsaputra/omniclip-studio/main/notebooks/studio-backend.ipynb>
+   lalu di Kaggle pilih *File → Import Notebook*.
 2. *Add-ons → Secrets*: buat `NGROK_AUTHTOKEN` (wajib) dan salah satu
    `GOOGLE_API_KEY` / `NVIDIA_API_KEY` untuk AI. Klik **Attach** ke notebook.
 3. Di panel *Session options*: **Accelerator = GPU T4 ×2**, **Internet = On**.
@@ -238,6 +239,10 @@ UI ini ke CORS (sel **2b**), lalu membuka tunnel. Tidak ada langkah edit manual.
    akses untuk notebook ini.
 3. *Runtime → Change runtime type → T4 GPU*, lalu **Run all**.
 
+> Jalur **Kaggle** adalah yang paling teruji (notebook diturunkan dari notebook
+> resmi upstream). Di Colab, skrip bootstrap yang sama akan mengunduh CPython
+> 3.12 lebih dulu, jadi sel pertama terasa lebih lama.
+
 **Catatan**
 
 - Biarkan sel **Start Backend Server** tetap berjalan. Menutup tab, menghentikan
@@ -248,6 +253,23 @@ UI ini ke CORS (sel **2b**), lalu membuka tunnel. Tidak ada langkah edit manual.
   tambahan).
 - Sel 2b idempoten: aman dijalankan berulang, dan perlu dijalankan lagi bila
   repo di-clone ulang dari nol.
+- **Tanpa GPU?** Di Kaggle tetap bisa pakai *Accelerator = None* + profil CPU:
+  ubah `STUDIO_TORCH_PROFILE = "cpu"` pada sel **1b**. Render berjalan, hanya
+  jauh lebih lambat (Whisper `small`/`base` disarankan).
+
+**Biaya & batas**
+
+| | Kaggle | Colab (gratis) |
+|---|---|---|
+| GPU | T4 ×2, 30 jam/minggu (verifikasi telepon) | T4, kuota dinamis |
+| Batas sesi | 9 jam (GPU), 12 jam (CPU) | ±12 jam |
+| Disk | ±20 GB `/kaggle/working` | ±100 GB `/content` |
+| Butuh kartu kredit | tidak | tidak (hanya verifikasi nomor) |
+
+Kalau sesi putus di tengah render, job di backend ikut hilang — file klip yang
+sudah selesai tetap bisa diunduh sebelum sesi berakhir. Untuk pemakaian harian,
+jalankan ulang notebook lalu sambungkan lagi; URL backend tersimpan di browser
+dan akan diuji otomatis saat halaman dibuka.
 
 ### Opsi B — mesin sendiri / VPS
 
